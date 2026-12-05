@@ -47,8 +47,12 @@ public static class ItemSettle
         }
     }
 
+    // ★ 以前只认弹药箱和屏蔽器。结果从物资箱里掉出来的自定义物品（弹匣、子弹、
+    //   背包、弹挂甲、MDRZ9）如果生成在岩层里，就没人捞 —— 表现是"掉进方块、穿墙消失"。
+    //   现在凡是自定义物品都管，过滤条件（有 parent / 有 container）在 Tick 里已经排除掉
+    //   手持和装在容器里的实例。
     private static bool IsOurLoot(string id)
-        => id == AmmoBox.BoxId || id == Jammer.Id;
+        => ItemRegistry.IsCustom(id);
 
     public static void Tick()
     {

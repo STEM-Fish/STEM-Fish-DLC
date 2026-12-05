@@ -35,7 +35,7 @@ public static class AmmoBox
     // 战利品池里的权重（重复次数）
     public static int LootWeight = 10;
 
-    private static bool _poolInjected;
+    private static bool _poolInjected;   // 保留字段（旧逻辑用），现在只用于日志去重
 
     public static void Init(Plugin plugin)
     {
@@ -65,21 +65,31 @@ public static class AmmoBox
     public static void Tick()
     {
         HandleRightClick();
-        if (_poolInjected) return;
+
+        // ★ 改成周期性校验，而不是"注入一次就不再管"：
+        //   Item.SetupItems 重建池子（新开局 / 读档）时会把我们的条目冲掉，
+        //   旧写法靠 _poolInjected 一劳永逸，冲掉之后就再也补不回来了 ——
+        //   表现正是"医疗箱里开不出弹药箱，但别的箱子能"。
+        if (Time.realtimeSinceStartup < _nextPoolCheck) return;
+        _nextPoolCheck = Time.realtimeSinceStartup + 2f;
+
         try
         {
             var pool = ItemLootPool.pool;
             if (pool == null || pool.Count == 0) return;      // 还没初始化
 
-            int added = 0;
+            int targets = 0, added = 0;
             foreach (var key in new[] { "container", "medical", "utility", "military" })
             {
                 if (!pool.TryGetValue(key, out var list) || list == null) continue;
+                targets++;
                 if (Weight(list)) added++;
             }
 
-            // 一个都没塞进去（池子名字和预期不同）→ 兜底：塞进"元素最多"的那个池
-            if (added == 0)
+            // 目标池一个都不存在（类别名和预期不同）→ 兜底：塞进"元素最多"的那个池。
+            // ★ 注意要区分"没有目标池"和"目标池里已经就位"：后者 added 也会是 0，
+            //   旧写法会误判成"没注入"，每 2 秒往最大的池里塞一遍。
+            if (targets == 0)
             {
                 string bestKey = null;
                 int bestCount = 0;
@@ -92,23 +102,26 @@ public static class AmmoBox
                     Plugin.Log.LogInfo($"[STEMFishDLC] 弹药箱已注入战利品池 '{bestKey}'（{bestCount} 项，权重 {LootWeight}）");
                 }
             }
-            else
+            else if (added > 0)
             {
                 Plugin.Log.LogInfo($"[STEMFishDLC] 弹药箱已注入 {added} 个战利品池（每个重复 {LootWeight} 次）");
             }
 
-            if (added > 0) _poolInjected = true;
         }
         catch (Exception e)
         {
             Plugin.Log.LogWarning($"[STEMFishDLC] 弹药箱池注入失败: {e.Message}");
-            _poolInjected = true;                    // 不重复刷日志
         }
     }
+
+    private static float _nextPoolCheck;
 
     private static bool Weight(System.Collections.Generic.List<string> list)
     {
         if (list == null) return false;
+        int have = 0;
+        for (int i = 0; i < list.Count; i++) if (list[i] == BoxId) have++;
+        if (have == LootWeight) return false;             // 已经就位，别重复刷日志
         while (list.Remove(BoxId)) { }
         for (int i = 0; i < LootWeight; i++) list.Add(BoxId);
         return true;

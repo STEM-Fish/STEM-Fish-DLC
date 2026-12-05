@@ -2,6 +2,27 @@
 
 版本号即 `[BepInPlugin]` 里的字符串，游戏日志搜索 `加载 v` 可以确认当前跑的哪一版。
 
+## 0.26.1 — 2026-12-05
+
+- **修：医疗物资箱里开不出弹药箱**。`AmmoBox` 的战利品池注入以前是"一次成功就设
+  `_poolInjected` 永不再管"，而 `Item.SetupItems` 在新开局 / 读档时会重建 `ItemLootPool.pool`
+  ——条目被冲掉之后就再也补不回来。表现正是"医疗箱开不出、别的箱子能出"。
+  现在改成**每 2 秒校验一次**，缺了就补（`Weight()` 幂等，不会重复塞）。
+  顺带修了兜底分支的误判：以前"目标池都已就位"也会被当成"没注入"，每 2 秒往最大的池里塞一遍。
+- **修：从物资箱里掉出来的自定义物品会穿过方块掉走**。`ItemSettle`（落点修补）原来只认
+  `ammobox` 和 `jammer` 两种 id，别的自定义物品（弹匣、子弹、背包、弹挂甲、MDRZ9）如果生成
+  在岩层里就没人捞。现在 `IsOurLoot` 直接走 `ItemRegistry.IsCustom(id)`，全部纳入；
+  手持 / 装在容器里的实例在扫描时已经被 `transform.parent != null` 和 `container != null` 排除。
+- **新：取弹片小游戏里的血迹改成红色**（仅 SF-07）。原版黄血在同一套配色里
+  （≈ (1, 0.79, 0)），`BloodRed` 之前只处理了世界里的肢体 / 粒子 / 贴花，
+  而 `Special/ShrapnelMinigame` 是一套独立 UI prefab，不受影响。
+  现在 patch `ShrapnelMinigame.Start` 的 postfix，把界面里所有 `SpriteRenderer` /
+  `Image` 的 tint 中"黄血那一档"换成守卫人类血 (183, 0, 15)。
+  判据很窄（R>0.85、G 0.60~0.92、B<0.25），皮肤/组织/背景色不会被误伤。
+  开关：`[Cosmetic] ShrapnelBloodRed`。
+  ⚠ `ShrapnelMinigame` 继承的 `Minigame` 是**普通类**（不是 MonoBehaviour），没有 `transform`，
+  根对象要从静态属性 `Minigame.game` 拿。
+
 ## 0.26.0 — 2026-11-28
 
 - **音乐列表改成固定小窗 + 滚动条**。之前是整排歌名一字往下铺，歌一多就顶出屏幕。
